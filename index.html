@@ -67,7 +67,7 @@
     height: 100%;
     padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
     display: grid;
-    grid-template-columns: minmax(140px, 26vw) 1fr minmax(140px, 26vw);
+    grid-template-columns: minmax(156px, 22vw) minmax(0, 1fr) minmax(156px, 22vw);
     gap: 8px;
     align-items: center;
   }
@@ -187,19 +187,18 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 8px;
+    gap: 6px;
     min-width: 0;
-    overflow: hidden;
+    overflow: visible;
   }
 
   .side-info {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    height: 100%;
-    max-height: calc(100dvh - 16px);
+    gap: 5px;
+    max-height: calc(100dvh - 14px);
     justify-content: flex-start;
-    width: clamp(66px, 11vw, 96px);
+    width: clamp(58px, 8.8vw, 88px);
     flex-shrink: 0;
   }
 
@@ -253,12 +252,14 @@
 
   .board-frame {
     position: relative;
-    height: 100%;
+    width: fit-content;
+    height: fit-content;
     max-height: calc(100dvh - 12px);
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 4px;
+    padding: 3px;
     border-radius: 14px;
     background: rgba(8, 12, 28, 0.94);
     border: 2px solid rgba(56, 189, 248, 0.55);
@@ -294,7 +295,7 @@
   /* Overlay */
   .overlay {
     position: absolute;
-    inset: 4px;
+    inset: 3px;
     border-radius: 8px;
     background: rgba(5, 8, 22, 0.86);
     backdrop-filter: blur(6px);
@@ -543,6 +544,9 @@
     color: rgba(148, 163, 184, 0.65);
     white-space: nowrap;
     pointer-events: none;
+  }
+  @media (pointer: coarse) {
+    .kb-hint { display: none; }
   }
 
   @media (orientation: portrait) and (max-width: 640px) {
@@ -1570,13 +1574,17 @@
 
   function resizeBoard() {
     resizeBg();
-    const availH = boardFrame.parentElement.clientHeight - 12;
-    const availW = Math.max(140, boardFrame.parentElement.clientWidth - 170);
-    const isPortrait = window.matchMedia('(orientation: portrait) and (max-width: 640px)').matches;
-    const maxW = isPortrait ? boardFrame.parentElement.clientWidth - 150 : Math.min(availW, 420);
+    const stage = boardFrame.parentElement;
+    const sideInfos = stage.querySelectorAll('.side-info');
+    const sidesW = Array.from(sideInfos).reduce((sum, el) => sum + el.getBoundingClientRect().width, 0);
+    const framePad = 14;
+    const gapsW = 20;
+    const availH = stage.clientHeight - 14;
+    const availW = Math.max(120, stage.clientWidth - sidesW - gapsW - framePad);
+    const maxW = Math.min(availW, 420);
     const sizeByH = Math.floor(availH / ROWS);
     const sizeByW = Math.floor(maxW / COLS);
-    cellSize = Math.max(12, Math.min(sizeByH, sizeByW, 34));
+    cellSize = Math.max(11, Math.min(sizeByH, sizeByW, 34));
 
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const cssW = COLS * cellSize;
@@ -1705,6 +1713,11 @@
       ctx.lineTo(W, y);
     }
     ctx.stroke();
+
+    // Crisp exact inner playfield boundary
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
 
     // Hard drop laser beams
     for (const b of beamTrails) {
