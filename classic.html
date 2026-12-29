@@ -832,7 +832,23 @@
   let lockTimer = 0;
   let lockResets = 0;
   const LOCK_DELAY = 500;
-  const MAX_LOCK_RESETS = 12;
+  const MAX_LOCK_RESETS = 15;
+
+  // Input buffer (executes queued action right after line-clear flash ends)
+  let bufferedRotate = 0; // -1 left, +1 right
+  let bufferedHold = false;
+  let bufferedMoveDir = 0; // -1 left, +1 right
+
+  // Frame-accurate DAS/ARR state (replaces jittery setTimeout/setInterval)
+  const DAS_MS = 135;
+  const ARR_MS = 35;
+  const SOFT_DROP_ARR_MS = 38;
+  let moveDir = 0;
+  let moveDasTimer = 0;
+  let moveArrTimer = 0;
+  let softDropHeld = false;
+  let softDropTimer = 0;
+  const heldDirs = []; // ordered stack of active left/right keys/pointers
 
   let clearFlashRows = [];
   let clearFlashTimer = 0;
@@ -923,6 +939,28 @@
       }
     }
     drawPreviews();
+
+    // Apply buffered input (IRS / IHS / move) if pressed during line-clear animation
+    if (state === 'playing' && current) {
+      if (bufferedHold && canHold) {
+        bufferedHold = false;
+        bufferedRotate = 0;
+        bufferedMoveDir = 0;
+        doHold();
+        return;
+      }
+      bufferedHold = false;
+      if (bufferedMoveDir !== 0) {
+        const d = bufferedMoveDir;
+        bufferedMoveDir = 0;
+        move(d);
+      }
+      if (bufferedRotate !== 0) {
+        const r = bufferedRotate;
+        bufferedRotate = 0;
+        rotate(r);
+      }
+    }
   }
 
   function getDropInterval() {
@@ -943,7 +981,11 @@
   }
 
   function move(dx) {
-    if (state !== 'playing' || !current || clearFlashTimer > 0) return false;
+    if (state !== 'playing') return false;
+    if (!current || clearFlashTimer > 0) {
+      bufferedMoveDir = dx;
+      return false;
+    }
     if (!collides(current.type, current.x + dx, current.y, current.rot)) {
       current.x += dx;
       resetLockIfNeeded();
@@ -968,7 +1010,11 @@
   }
 
   function rotate(dir) {
-    if (state !== 'playing' || !current || clearFlashTimer > 0) return false;
+    if (state !== 'playing') return false;
+    if (!current || clearFlashTimer > 0) {
+      bufferedRotate = dir;
+      return false;
+    }
     const oldRot = current.rot;
     const newRot = (oldRot + dir + 4) % 4;
     if (current.type === 'O') {
@@ -1011,7 +1057,11 @@
   }
 
   function doHold() {
-    if (state !== 'playing' || !current || !canHold || clearFlashTimer > 0) return;
+    if (state !== 'playing' || !canHold) return;
+    if (!current || clearFlashTimer > 0) {
+      bufferedHold = true;
+      return;
+    }
     const prevHold = holdType;
     holdType = current.type;
     canHold = false;
@@ -1178,6 +1228,9 @@
     lines = 0;
     level = 1;
     combo = -1;
+    bufferedRotate = 0;
+    bufferedHold = false;
+    bufferedMoveDir = 0;
     clearFlashRows = [];
     clearFlashTimer = 0;
     particles = [];
@@ -1429,6 +1482,27 @@
           finalizeLineClear();
         }
       } else if (current) {
+        // Frame-accurate horizontal DAS / ARR
+        if (moveDir !== 0) {
+          if (moveDasTimer < DAS_MS) {
+            moveDasTimer += dt;
+          } else {
+            moveArrTimer += dt;
+            while (moveArrTimer >= ARR_MS) {
+              moveArrTimer -= ARR_MS;
+              if (!move(moveDir)) break;
+            }
+          }
+        }
+        // Frame-accurate soft drop repeat
+        if (softDropHeld) {
+          softDropTimer += dt;
+          while (softDropTimer >= SOFT_DROP_ARR_MS) {
+            softDropTimer -= SOFT_DROP_ARR_MS;
+            if (!softDrop()) break;
+          }
+        }
+
         dropTimer += dt;
         const interval = getDropInterval();
         if (dropTimer >= interval) {
@@ -1453,30 +1527,31 @@
     rafId = requestAnimationFrame(loop);
   }
 
-  // Multi-touch Repeat Controller (DAS/ARR)
-  const repeatTimers = new Map();
+  // Multi-touch Repeat Controller (Frame-accurate DAS/ARR)
   const activePointers = new Map();
 
-  function startRepeat(action, key, das, arr, fn) {
-    stopRepeat(key);
-    fn();
-    const timeoutId = setTimeout(() => {
-      const intervalId = setInterval(fn, arr);
-      repeatTimers.set(key, { type: 'interval', id: intervalId });
-    }, das);
-    repeatTimers.set(key, { type: 'timeout', id: timeoutId });
-  }
-
-  function stopRepeat(key) {
-    const entry = repeatTimers.get(key);
-    if (!entry) return;
-    if (entry.type === 'timeout') clearTimeout(entry.id);
-    else clearInterval(entry.id);
-    repeatTimers.delete(key);
+  function syncMoveDir() {
+    if (heldDirs.length === 0) {
+      moveDir = 0;
+      moveDasTimer = 0;
+      moveArrTimer = 0;
+      return;
+    }
+    const nextDir = heldDirs[heldDirs.length - 1].dir;
+    if (nextDir !== moveDir) {
+      moveDir = nextDir;
+      moveDasTimer = 0;
+      moveArrTimer = 0;
+    }
   }
 
   function clearAllRepeats() {
-    for (const key of Array.from(repeatTimers.keys())) stopRepeat(key);
+    heldDirs.length = 0;
+    moveDir = 0;
+    moveDasTimer = 0;
+    moveArrTimer = 0;
+    softDropHeld = false;
+    softDropTimer = 0;
     activePointers.clear();
     document.querySelectorAll('.ctrl-btn.active').forEach(b => b.classList.remove('active'));
   }
@@ -1488,13 +1563,19 @@
 
     switch (action) {
       case 'left':
-        startRepeat('left', key, 150, 45, () => move(-1));
+        heldDirs.push({ key, dir: -1 });
+        syncMoveDir();
+        move(-1);
         break;
       case 'right':
-        startRepeat('right', key, 150, 45, () => move(1));
+        heldDirs.push({ key, dir: 1 });
+        syncMoveDir();
+        move(1);
         break;
       case 'down':
-        startRepeat('down', key, 80, 48, () => softDrop());
+        softDropHeld = true;
+        softDropTimer = 0;
+        softDrop();
         break;
       case 'hardDrop':
         hardDrop();
@@ -1511,12 +1592,18 @@
     }
   }
 
-  function triggerActionUp(key, btn) {
-    stopRepeat(key);
+  function triggerActionUp(key, btn, action = null) {
+    const idx = heldDirs.findIndex(item => item.key === key);
+    if (idx !== -1) heldDirs.splice(idx, 1);
+    syncMoveDir();
+    if (action === 'down') {
+      softDropHeld = false;
+      softDropTimer = 0;
+    }
     if (btn) btn.classList.remove('active');
   }
 
-  // Bind all on-screen buttons with Pointer Events (full multi-touch support)
+    // Bind all on-screen buttons with Pointer Events (full multi-touch support)
   document.querySelectorAll('[data-action]').forEach(btn => {
     const action = btn.dataset.action;
 
@@ -1532,7 +1619,7 @@
       const info = activePointers.get(e.pointerId);
       if (!info) return;
       activePointers.delete(e.pointerId);
-      triggerActionUp(info.key, info.btn);
+      triggerActionUp(info.key, info.btn, info.action);
     };
 
     btn.addEventListener('pointerup', release);
@@ -1614,7 +1701,7 @@
     const action = keyMap[e.code];
     if (!action) return;
     const btn = document.querySelector(`[data-action="${action}"]`);
-    triggerActionUp(`kb_${e.code}`, btn);
+    triggerActionUp(`kb_${e.code}`, btn, action);
   });
 
   window.addEventListener('blur', clearAllRepeats);

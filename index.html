@@ -1041,8 +1041,6 @@
       }
       bctx.globalAlpha = p.life;
       bctx.fillStyle = p.color;
-      bctx.shadowColor = p.color;
-      bctx.shadowBlur = 10;
       bctx.beginPath();
       bctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
       bctx.fill();
@@ -1070,7 +1068,23 @@
   let lockTimer = 0;
   let lockResets = 0;
   const LOCK_DELAY = 500;
-  const MAX_LOCK_RESETS = 12;
+  const MAX_LOCK_RESETS = 15;
+
+  // Input buffer (executes queued action right after line-clear flash ends)
+  let bufferedRotate = 0; // -1 left, +1 right
+  let bufferedHold = false;
+  let bufferedMoveDir = 0; // -1 left, +1 right
+
+  // Frame-accurate DAS/ARR state (replaces jittery setTimeout/setInterval)
+  const DAS_MS = 135;
+  const ARR_MS = 35;
+  const SOFT_DROP_ARR_MS = 38;
+  let moveDir = 0;
+  let moveDasTimer = 0;
+  let moveArrTimer = 0;
+  let softDropHeld = false;
+  let softDropTimer = 0;
+  const heldDirs = []; // ordered stack of active left/right keys/pointers
 
   // FX State inside Board
   let clearFlashRows = [];
@@ -1172,6 +1186,28 @@
       }
     }
     drawPreviews();
+
+    // Apply buffered input (IRS / IHS / move) if pressed during line-clear animation
+    if (state === 'playing' && current) {
+      if (bufferedHold && canHold) {
+        bufferedHold = false;
+        bufferedRotate = 0;
+        bufferedMoveDir = 0;
+        doHold();
+        return;
+      }
+      bufferedHold = false;
+      if (bufferedMoveDir !== 0) {
+        const d = bufferedMoveDir;
+        bufferedMoveDir = 0;
+        move(d);
+      }
+      if (bufferedRotate !== 0) {
+        const r = bufferedRotate;
+        bufferedRotate = 0;
+        rotate(r);
+      }
+    }
   }
 
   function getDropInterval() {
@@ -1194,6 +1230,7 @@
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = (0.35 + Math.random() * 0.95) * cellSize * power;
+      if (particles.length >= 110) particles.shift();
       particles.push({
         x,
         y,
@@ -1219,7 +1256,11 @@
   }
 
   function move(dx) {
-    if (state !== 'playing' || !current || clearFlashTimer > 0) return false;
+    if (state !== 'playing') return false;
+    if (!current || clearFlashTimer > 0) {
+      bufferedMoveDir = dx;
+      return false;
+    }
     if (!collides(current.type, current.x + dx, current.y, current.rot)) {
       current.x += dx;
       resetLockIfNeeded();
@@ -1244,7 +1285,11 @@
   }
 
   function rotate(dir) {
-    if (state !== 'playing' || !current || clearFlashTimer > 0) return false;
+    if (state !== 'playing') return false;
+    if (!current || clearFlashTimer > 0) {
+      bufferedRotate = dir;
+      return false;
+    }
     const oldRot = current.rot;
     const newRot = (oldRot + dir + 4) % 4;
     if (current.type === 'O') {
@@ -1323,7 +1368,11 @@
   }
 
   function doHold() {
-    if (state !== 'playing' || !current || !canHold || clearFlashTimer > 0) return;
+    if (state !== 'playing' || !canHold) return;
+    if (!current || clearFlashTimer > 0) {
+      bufferedHold = true;
+      return;
+    }
     const prevHold = holdType;
     holdType = current.type;
     canHold = false;
@@ -1384,7 +1433,7 @@
 
     if (full.length > 0) {
       clearFlashRows = full;
-      clearFlashDuration = full.length >= 4 ? 260 : 190;
+      clearFlashDuration = level >= 6 ? (full.length >= 4 ? 170 : 120) : (full.length >= 4 ? 230 : 170);
       clearFlashTimer = clearFlashDuration;
       spawnLineParticles(full);
       sfx.clear(full.length);
@@ -1527,6 +1576,9 @@
     lines = 0;
     level = 1;
     combo = -1;
+    bufferedRotate = 0;
+    bufferedHold = false;
+    bufferedMoveDir = 0;
     clearFlashRows = [];
     clearFlashTimer = 0;
     particles = [];
@@ -1600,44 +1652,69 @@
     render();
   }
 
-  // Drawing Helpers (Neon Glow Blocks)
-  function drawBlock(c, x, y, size, color, alpha = 1, glow = 0) {
-    c.save();
-    c.globalAlpha = alpha;
+  // Offscreen sprite cache (fast 60fps neon glow on iPhone Safari without per-block shadowBlur)
+  const blockSpriteCache = new Map();
+  function getBlockSprite(color, size, glow) {
+    const k = `${color}_${size}_${glow}`;
+    let entry = blockSpriteCache.get(k);
+    if (entry) return entry;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const margin = glow > 0 ? Math.ceil(glow * 1.1) : 2;
+    const total = size + margin * 2;
+    const sc = document.createElement('canvas');
+    sc.width = Math.round(total * dpr);
+    sc.height = Math.round(total * dpr);
+    const sctx = sc.getContext('2d');
+    sctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
     const pad = Math.max(1, Math.floor(size * 0.06));
-    const bx = x + pad;
-    const by = y + pad;
+    const bx = margin + pad;
+    const by = margin + pad;
     const bs = size - pad * 2;
     const r = Math.max(2, size * 0.18);
 
     if (glow > 0) {
-      c.shadowColor = color;
-      c.shadowBlur = glow;
+      sctx.shadowColor = color;
+      sctx.shadowBlur = glow;
     }
 
-    c.fillStyle = color;
-    c.beginPath();
-    c.roundRect(bx, by, bs, bs, r);
-    c.fill();
-    c.shadowBlur = 0;
+    sctx.fillStyle = color;
+    sctx.beginPath();
+    sctx.roundRect(bx, by, bs, bs, r);
+    sctx.fill();
+    sctx.shadowBlur = 0;
 
-    // Glossy top sheen
-    c.fillStyle = 'rgba(255,255,255,0.36)';
-    c.fillRect(bx + 2, by + 2, bs - 4, Math.max(2, bs * 0.22));
+    sctx.fillStyle = 'rgba(255,255,255,0.36)';
+    sctx.fillRect(bx + 2, by + 2, bs - 4, Math.max(2, bs * 0.22));
 
-    // Inner bright core
-    c.fillStyle = 'rgba(255,255,255,0.12)';
-    c.fillRect(bx + bs * 0.24, by + bs * 0.24, bs * 0.52, bs * 0.52);
+    sctx.fillStyle = 'rgba(255,255,255,0.12)';
+    sctx.fillRect(bx + bs * 0.24, by + bs * 0.24, bs * 0.52, bs * 0.52);
 
-    // Bottom shadow
-    c.fillStyle = 'rgba(0,0,0,0.28)';
-    c.fillRect(bx + 2, by + bs - Math.max(2, bs * 0.18) - 1, bs - 4, Math.max(2, bs * 0.18));
+    sctx.fillStyle = 'rgba(0,0,0,0.28)';
+    sctx.fillRect(bx + 2, by + bs - Math.max(2, bs * 0.18) - 1, bs - 4, Math.max(2, bs * 0.18));
 
-    // Crisp rim
-    c.strokeStyle = 'rgba(255,255,255,0.34)';
-    c.lineWidth = 1;
-    c.strokeRect(bx + 0.5, by + 0.5, bs - 1, bs - 1);
-    c.restore();
+    sctx.strokeStyle = 'rgba(255,255,255,0.34)';
+    sctx.lineWidth = 1;
+    sctx.strokeRect(bx + 0.5, by + 0.5, bs - 1, bs - 1);
+
+    entry = { canvas: sc, margin, total };
+    if (blockSpriteCache.size > 180) blockSpriteCache.clear();
+    blockSpriteCache.set(k, entry);
+    return entry;
+  }
+
+  // Drawing Helpers (Cached Neon Glow Blocks)
+  function drawBlock(c, x, y, size, color, alpha = 1, glow = 0) {
+    const sp = getBlockSprite(color, size, glow);
+    if (alpha !== 1) {
+      c.save();
+      c.globalAlpha = alpha;
+      c.drawImage(sp.canvas, x - sp.margin, y - sp.margin, sp.total, sp.total);
+      c.restore();
+    } else {
+      c.drawImage(sp.canvas, x - sp.margin, y - sp.margin, sp.total, sp.total);
+    }
   }
 
   function drawMiniPiece(c, type, boxX, boxY, boxW, boxH, alpha = 1) {
@@ -1808,8 +1885,7 @@
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life);
       ctx.fillStyle = p.color;
-      ctx.shadowColor = p.color;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 0;
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot);
       if (p.shape === 'square') {
@@ -1899,6 +1975,27 @@
           finalizeLineClear();
         }
       } else if (current) {
+        // Frame-accurate horizontal DAS / ARR
+        if (moveDir !== 0) {
+          if (moveDasTimer < DAS_MS) {
+            moveDasTimer += dt;
+          } else {
+            moveArrTimer += dt;
+            while (moveArrTimer >= ARR_MS) {
+              moveArrTimer -= ARR_MS;
+              if (!move(moveDir)) break;
+            }
+          }
+        }
+        // Frame-accurate soft drop repeat
+        if (softDropHeld) {
+          softDropTimer += dt;
+          while (softDropTimer >= SOFT_DROP_ARR_MS) {
+            softDropTimer -= SOFT_DROP_ARR_MS;
+            if (!softDrop()) break;
+          }
+        }
+
         dropTimer += dt;
         const interval = getDropInterval();
         if (dropTimer >= interval) {
@@ -1923,30 +2020,31 @@
     rafId = requestAnimationFrame(loop);
   }
 
-  // Multi-touch Repeat Controller (DAS/ARR)
-  const repeatTimers = new Map();
+  // Multi-touch Repeat Controller (Frame-accurate DAS/ARR)
   const activePointers = new Map();
 
-  function startRepeat(action, key, das, arr, fn) {
-    stopRepeat(key);
-    fn();
-    const timeoutId = setTimeout(() => {
-      const intervalId = setInterval(fn, arr);
-      repeatTimers.set(key, { type: 'interval', id: intervalId });
-    }, das);
-    repeatTimers.set(key, { type: 'timeout', id: timeoutId });
-  }
-
-  function stopRepeat(key) {
-    const entry = repeatTimers.get(key);
-    if (!entry) return;
-    if (entry.type === 'timeout') clearTimeout(entry.id);
-    else clearInterval(entry.id);
-    repeatTimers.delete(key);
+  function syncMoveDir() {
+    if (heldDirs.length === 0) {
+      moveDir = 0;
+      moveDasTimer = 0;
+      moveArrTimer = 0;
+      return;
+    }
+    const nextDir = heldDirs[heldDirs.length - 1].dir;
+    if (nextDir !== moveDir) {
+      moveDir = nextDir;
+      moveDasTimer = 0;
+      moveArrTimer = 0;
+    }
   }
 
   function clearAllRepeats() {
-    for (const key of Array.from(repeatTimers.keys())) stopRepeat(key);
+    heldDirs.length = 0;
+    moveDir = 0;
+    moveDasTimer = 0;
+    moveArrTimer = 0;
+    softDropHeld = false;
+    softDropTimer = 0;
     activePointers.clear();
     document.querySelectorAll('.ctrl-btn.active').forEach(b => b.classList.remove('active'));
   }
@@ -1958,13 +2056,19 @@
 
     switch (action) {
       case 'left':
-        startRepeat('left', key, 150, 45, () => move(-1));
+        heldDirs.push({ key, dir: -1 });
+        syncMoveDir();
+        move(-1);
         break;
       case 'right':
-        startRepeat('right', key, 150, 45, () => move(1));
+        heldDirs.push({ key, dir: 1 });
+        syncMoveDir();
+        move(1);
         break;
       case 'down':
-        startRepeat('down', key, 80, 48, () => softDrop());
+        softDropHeld = true;
+        softDropTimer = 0;
+        softDrop();
         break;
       case 'hardDrop':
         hardDrop();
@@ -1981,12 +2085,18 @@
     }
   }
 
-  function triggerActionUp(key, btn) {
-    stopRepeat(key);
+  function triggerActionUp(key, btn, action = null) {
+    const idx = heldDirs.findIndex(item => item.key === key);
+    if (idx !== -1) heldDirs.splice(idx, 1);
+    syncMoveDir();
+    if (action === 'down') {
+      softDropHeld = false;
+      softDropTimer = 0;
+    }
     if (btn) btn.classList.remove('active');
   }
 
-  document.querySelectorAll('[data-action]').forEach(btn => {
+    document.querySelectorAll('[data-action]').forEach(btn => {
     const action = btn.dataset.action;
 
     btn.addEventListener('pointerdown', (e) => {
@@ -2001,7 +2111,7 @@
       const info = activePointers.get(e.pointerId);
       if (!info) return;
       activePointers.delete(e.pointerId);
-      triggerActionUp(info.key, info.btn);
+      triggerActionUp(info.key, info.btn, info.action);
     };
 
     btn.addEventListener('pointerup', release);
@@ -2081,7 +2191,7 @@
     const action = keyMap[e.code];
     if (!action) return;
     const btn = document.querySelector(`[data-action="${action}"]`);
-    triggerActionUp(`kb_${e.code}`, btn);
+    triggerActionUp(`kb_${e.code}`, btn, action);
   });
 
   window.addEventListener('blur', clearAllRepeats);
