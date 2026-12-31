@@ -58,7 +58,7 @@
     height: 100%;
     padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
     display: grid;
-    grid-template-columns: minmax(156px, 22vw) minmax(0, 1fr) minmax(156px, 22vw);
+    grid-template-columns: minmax(176px, 25vw) minmax(0, 1fr) minmax(176px, 25vw);
     gap: 8px;
     align-items: center;
   }
@@ -70,7 +70,7 @@
     flex-direction: column;
     align-items: center;
     justify-content: flex-end;
-    padding-bottom: clamp(18px, 6vh, 36px);
+    padding-bottom: clamp(12px, 4.5vh, 28px);
     position: relative;
   }
 
@@ -85,9 +85,9 @@
 
   .dpad {
     display: grid;
-    grid-template-columns: repeat(3, clamp(48px, 13vh, 68px));
-    grid-template-rows: repeat(3, clamp(48px, 13vh, 68px));
-    gap: 6px;
+    grid-template-columns: repeat(3, clamp(52px, min(15.5vh, 7.6vw), 76px));
+    grid-template-rows: repeat(3, clamp(52px, min(15.5vh, 7.6vw), 76px));
+    gap: 5px;
     align-items: center;
     justify-items: center;
   }
@@ -116,6 +116,14 @@
     transition: transform 0.06s ease, box-shadow 0.06s ease, filter 0.06s ease;
     touch-action: none;
     padding: 0;
+  }
+
+  .ctrl-btn::before {
+    content: '';
+    position: absolute;
+    inset: -4px;
+    border-radius: inherit;
+    pointer-events: auto;
   }
 
   .ctrl-btn svg {
@@ -366,8 +374,8 @@
   }
 
   .btn-hold {
-    width: clamp(92px, 24vh, 134px);
-    height: clamp(46px, 12vh, 58px);
+    width: clamp(114px, 29vh, 164px);
+    height: clamp(50px, 13.5vh, 66px);
     border-radius: 999px;
     background: var(--btn-hold);
     border: 1px solid rgba(253, 224, 71, 0.45);
@@ -397,12 +405,12 @@
   .rotate-row {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
   }
 
   .btn-rot {
-    width: clamp(64px, 18vh, 88px);
-    height: clamp(64px, 18vh, 88px);
+    width: clamp(74px, 21vh, 102px);
+    height: clamp(74px, 21vh, 102px);
     border-radius: 50%;
     box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45), inset 0 2px 0 rgba(255, 255, 255, 0.25);
   }
