@@ -44,21 +44,12 @@
     height: 100%;
     height: 100dvh;
     overflow: hidden;
-    background: var(--bg);
+    background: radial-gradient(ellipse at 20% 25%, rgba(14,165,233,0.14), transparent 55%), radial-gradient(ellipse at 82% 75%, rgba(168,85,247,0.13), transparent 55%), var(--bg);
     color: var(--text);
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Hiragino Kaku Gothic ProN', 'Yu Gothic', sans-serif;
     touch-action: none;
   }
 
-  /* Animated ambient background canvas */
-  #bgFx {
-    position: fixed;
-    inset: 0;
-    width: 100%;
-    height: 100%;
-    z-index: 0;
-    pointer-events: none;
-  }
 
   .app {
     position: relative;
@@ -161,7 +152,6 @@
     width: 52%;
     height: 52%;
     pointer-events: none;
-    filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.25));
   }
 
   .ctrl-btn .sub {
@@ -217,7 +207,6 @@
     border-radius: 12px;
     padding: 6px;
     text-align: center;
-    backdrop-filter: blur(8px);
     box-shadow: 0 0 14px rgba(14, 165, 233, 0.08);
     transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.15s ease;
   }
@@ -307,7 +296,6 @@
     inset: 3px;
     border-radius: 8px;
     background: rgba(5, 8, 22, 0.86);
-    backdrop-filter: blur(6px);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -332,9 +320,7 @@
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    animation: hueFlow 3s linear infinite;
     margin: 0;
-    filter: drop-shadow(0 0 14px rgba(56, 189, 248, 0.5));
   }
 
   .overlay-badge {
@@ -347,10 +333,6 @@
     border-radius: 999px;
     padding: 2px 10px;
     text-shadow: 0 0 8px rgba(250, 204, 21, 0.7);
-  }
-
-  @keyframes hueFlow {
-    to { background-position: 200% center; }
   }
 
   .overlay-sub {
@@ -383,7 +365,6 @@
     cursor: pointer;
     box-shadow: 0 0 24px rgba(139, 92, 246, 0.55), 0 6px 18px rgba(0, 0, 0, 0.4);
     transition: transform 0.08s ease;
-    animation: hueFlow 4s linear infinite;
   }
 
   .primary-btn:active {
@@ -422,7 +403,6 @@
     -webkit-background-clip: text;
     background-clip: text;
     color: transparent;
-    filter: drop-shadow(0 0 14px rgba(244, 114, 182, 0.95));
   }
 
   /* Right Control Panel */
@@ -608,8 +588,6 @@
 </style>
 </head>
 <body>
-<canvas id="bgFx"></canvas>
-
 <div class="app">
   <!-- LEFT: D-Pad -->
   <section class="ctrl-panel" aria-label="移動操作">
@@ -826,8 +804,6 @@
   };
 
   // DOM
-  const bgCanvas = document.getElementById('bgFx');
-  const bctx = bgCanvas.getContext('2d');
   const boardCanvas = document.getElementById('board');
   const ctx = boardCanvas.getContext('2d');
   const holdCanvas = document.getElementById('holdCanvas');
@@ -943,120 +919,6 @@
     setTimeout(() => el.classList.remove('pulse'), 240);
   }
 
-  // Background Ambient FX (stars + aurora orbs + fireworks)
-  let bgW = 1, bgH = 1;
-  const bgStars = Array.from({ length: 46 }, () => ({
-    x: Math.random(),
-    y: Math.random(),
-    r: 0.8 + Math.random() * 1.8,
-    sp: 0.008 + Math.random() * 0.022,
-    ph: Math.random() * Math.PI * 2,
-    hue: 185 + Math.random() * 130
-  }));
-  let bgFireworks = [];
-  let bgFlashAlpha = 0;
-  let bgFlashColor = '#38bdf8';
-
-  function resizeBg() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    bgW = window.innerWidth;
-    bgH = window.innerHeight;
-    bgCanvas.width = Math.round(bgW * dpr);
-    bgCanvas.height = Math.round(bgH * dpr);
-    bctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  }
-
-  function spawnBgFirework(count = 1, palette = null) {
-    const hues = palette || ['#22d3ee', '#c084fc', '#f472b6', '#fde047', '#4ade80'];
-    for (let f = 0; f < count; f++) {
-      const cx = bgW * (0.14 + Math.random() * 0.72);
-      const cy = bgH * (0.14 + Math.random() * 0.56);
-      const col = hues[Math.floor(Math.random() * hues.length)];
-      const n = 22;
-      for (let i = 0; i < n; i++) {
-        const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.25;
-        const spd = 90 + Math.random() * 210;
-        bgFireworks.push({
-          x: cx,
-          y: cy,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd,
-          color: col,
-          size: 2.2 + Math.random() * 2.6,
-          life: 1,
-          decay: 0.9 + Math.random() * 0.65
-        });
-      }
-    }
-  }
-
-  function renderBg(now, dt) {
-    const t = now * 0.001;
-    bctx.fillStyle = '#050814';
-    bctx.fillRect(0, 0, bgW, bgH);
-
-    // Moving aurora glow orbs
-    const orbs = [
-      { x: 0.2 + Math.sin(t * 0.35) * 0.08, y: 0.25 + Math.cos(t * 0.28) * 0.1, r: 0.45, c: 'rgba(14, 165, 233, 0.16)' },
-      { x: 0.8 + Math.cos(t * 0.31) * 0.09, y: 0.72 + Math.sin(t * 0.24) * 0.09, r: 0.48, c: 'rgba(168, 85, 247, 0.16)' },
-      { x: 0.5 + Math.sin(t * 0.22) * 0.14, y: 0.5 + Math.cos(t * 0.26) * 0.12, r: 0.38, c: 'rgba(236, 72, 153, 0.1)' }
-    ];
-    for (const o of orbs) {
-      const gx = o.x * bgW;
-      const gy = o.y * bgH;
-      const gr = Math.max(bgW, bgH) * o.r;
-      const grad = bctx.createRadialGradient(gx, gy, 0, gx, gy, gr);
-      grad.addColorStop(0, o.c);
-      grad.addColorStop(1, 'transparent');
-      bctx.fillStyle = grad;
-      bctx.fillRect(0, 0, bgW, bgH);
-    }
-
-    // Subtle drifting stars
-    for (const s of bgStars) {
-      s.y -= s.sp * (dt / 1000);
-      if (s.y < -0.02) {
-        s.y = 1.02;
-        s.x = Math.random();
-      }
-      const alpha = 0.25 + 0.45 * (0.5 + 0.5 * Math.sin(t * 2 + s.ph));
-      bctx.fillStyle = `hsla(${s.hue}, 90%, 76%, ${alpha.toFixed(2)})`;
-      bctx.beginPath();
-      bctx.arc(s.x * bgW, s.y * bgH, s.r, 0, Math.PI * 2);
-      bctx.fill();
-    }
-
-    // Screen flash on Tetris / level up
-    if (bgFlashAlpha > 0) {
-      bctx.fillStyle = bgFlashColor;
-      bctx.globalAlpha = bgFlashAlpha;
-      bctx.fillRect(0, 0, bgW, bgH);
-      bctx.globalAlpha = 1;
-      bgFlashAlpha = Math.max(0, bgFlashAlpha - dt * 0.0018);
-    }
-
-    // Background fireworks
-    for (let i = bgFireworks.length - 1; i >= 0; i--) {
-      const p = bgFireworks[i];
-      p.x += p.vx * (dt / 1000);
-      p.y += p.vy * (dt / 1000);
-      p.vx *= 0.96;
-      p.vy = p.vy * 0.96 + 140 * (dt / 1000);
-      p.life -= p.decay * (dt / 1000);
-      if (p.life <= 0) {
-        bgFireworks.splice(i, 1);
-        continue;
-      }
-      bctx.globalAlpha = p.life;
-      bctx.fillStyle = p.color;
-      bctx.beginPath();
-      bctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
-      bctx.fill();
-    }
-    bctx.shadowBlur = 0;
-    bctx.globalAlpha = 1;
-  }
-
   // Game State
   let board = [];
   let bag = [];
@@ -1099,8 +961,6 @@
   let clearFlashTimer = 0;
   let clearFlashDuration = 220;
   let particles = [];
-  let shockwaves = [];
-  let beamTrails = [];
   let lockFlashes = [];
   let floatTexts = [];
   let shakeTimer = 0;
@@ -1108,6 +968,7 @@
   let toastTimer = null;
 
   let cellSize = 24;
+  let needsRender = true;
   let rafId = null;
   let lastTime = 0;
 
@@ -1238,7 +1099,7 @@
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
       const spd = (0.35 + Math.random() * 0.95) * cellSize * power;
-      if (particles.length >= 110) particles.shift();
+      if (particles.length >= 36) particles.shift();
       particles.push({
         x,
         y,
@@ -1253,10 +1114,6 @@
         shape: i % 3 === 0 ? 'square' : 'circle'
       });
     }
-  }
-
-  function spawnShockwave(x, y, color, maxR) {
-    shockwaves.push({ x, y, color, r: cellSize * 0.3, maxR, life: 1 });
   }
 
   function spawnFloatText(x, y, text, color = '#fde047', scale = 1) {
@@ -1315,11 +1172,10 @@
         resetLockIfNeeded();
         sfx.rotate();
         vibrate(8);
-        // Subtle rotation sparkle
         const m = getShape(current.type, current.rot);
         const cx = (current.x + m[0].length / 2) * cellSize;
         const cy = (current.y + m.length / 2) * cellSize;
-        spawnSparkBurst(cx, cy, COLORS[current.type], 5, 2.2);
+        
         return true;
       }
     }
@@ -1328,7 +1184,6 @@
 
   function hardDrop() {
     if (state !== 'playing' || !current || clearFlashTimer > 0) return;
-    const startY = current.y;
     const color = COLORS[current.type];
     const m = getShape(current.type, current.rot);
 
@@ -1338,32 +1193,10 @@
       dist++;
     }
 
-    // Laser beam trail for each occupied column of the piece
     if (dist > 0) {
-      const colSeen = new Set();
-      for (let r = 0; r < m.length; r++) {
-        for (let c = 0; c < m[r].length; c++) {
-          if (!m[r][c]) continue;
-          const bx = current.x + c;
-          if (!colSeen.has(bx)) {
-            colSeen.add(bx);
-            beamTrails.push({
-              x: bx * cellSize,
-              y1: Math.max(0, (startY + r) * cellSize),
-              y2: (current.y + r + 1) * cellSize,
-              w: cellSize,
-              color,
-              life: 1
-            });
-          }
-        }
-      }
-      // Impact sparks & shockwave at bottom center
       const cx = (current.x + m[0].length / 2) * cellSize;
       const cy = (current.y + m.length - 0.3) * cellSize;
-      spawnSparkBurst(cx, cy, color, 16, 4.8);
-      spawnShockwave(cx, cy, color, cellSize * 3.2);
-
+      spawnSparkBurst(cx, cy, color, 6, 3.2);
       score += dist * 2;
       saveBestScore();
       updateHUD();
@@ -1371,7 +1204,7 @@
 
     sfx.hardDrop();
     vibrate(20);
-    addShake(140, 5.5);
+    addShake(90, 2.5);
     lockCurrentPiece();
   }
 
@@ -1388,9 +1221,7 @@
     pulseCard(holdCard);
     sfx.hold();
     vibrate(12);
-    // Hold swirl burst at center-top
-    spawnSparkBurst((COLS / 2) * cellSize, cellSize * 2, '#fde047', 12, 3.6);
-    spawnShockwave((COLS / 2) * cellSize, cellSize * 2, '#fb923c', cellSize * 2.8);
+    
     if (prevHold) {
       spawnPiece(prevHold);
     } else {
@@ -1448,21 +1279,12 @@
       vibrate(full.length >= 4 ? [35, 30, 50] : 25);
 
       const isTetris = full.length >= 4;
-      addShake(isTetris ? 280 : 170, isTetris ? 11 : 6.5);
+      addShake(isTetris ? 160 : 100, isTetris ? 5 : 3);
       boardFrame.classList.add(isTetris ? 'tetris-flash' : 'flash');
       setTimeout(() => {
         boardFrame.classList.remove('flash', 'tetris-flash');
       }, isTetris ? 360 : 210);
 
-      if (isTetris) {
-        bgFlashColor = '#f472b6';
-        bgFlashAlpha = 0.22;
-        spawnBgFirework(3, ['#22d3ee', '#fde047', '#f472b6', '#ffffff']);
-      } else if (full.length >= 2) {
-        bgFlashColor = '#38bdf8';
-        bgFlashAlpha = 0.1;
-        spawnBgFirework(1);
-      }
     } else {
       combo = -1;
       sfx.lock();
@@ -1506,9 +1328,6 @@
       level = newLevel;
       pulseCard(levelCard);
       sfx.levelUp();
-      bgFlashColor = '#c084fc';
-      bgFlashAlpha = 0.2;
-      spawnBgFirework(3);
       showToast(`LEVEL ${level}!`, true);
     } else {
       const labels = ['', 'SINGLE!', 'DOUBLE!!', 'TRIPLE!!!', 'TETRIS!!!!'];
@@ -1528,12 +1347,11 @@
     const isTetris = rows.length >= 4;
     for (const r of rows) {
       const cy = (r + 0.5) * cellSize;
-      spawnShockwave((COLS / 2) * cellSize, cy, isTetris ? '#f472b6' : '#fde047', COLS * cellSize * 0.68);
       for (let c = 0; c < COLS; c++) {
         const color = isTetris
           ? ['#22d3ee', '#fde047', '#f472b6', '#c084fc'][c % 4]
           : COLORS[board[r][c]] || '#ffffff';
-        spawnSparkBurst((c + 0.5) * cellSize, cy, color, isTetris ? 5 : 3, isTetris ? 7.2 : 5.4);
+        spawnSparkBurst((c + 0.5) * cellSize, cy, color, isTetris ? 2 : 1, isTetris ? 5.0 : 3.6);
       }
     }
   }
@@ -1562,13 +1380,14 @@
     saveBestScore();
     updateHUD();
     sfx.gameOver();
-    addShake(240, 8);
+    addShake(140, 4);
     overlayTitle.textContent = 'GAME OVER';
     overlaySub.innerHTML = 'お疲れさまでした！<br>もう一回チャレンジしますか？';
     overlayScore.textContent = `SCORE: ${score.toLocaleString()} / BEST: ${bestScore.toLocaleString()}`;
     overlayScore.classList.remove('hidden');
     startBtn.textContent = 'RETRY';
     overlay.classList.remove('hidden');
+    needsRender = true;
   }
 
   function startGame() {
@@ -1590,8 +1409,6 @@
     clearFlashRows = [];
     clearFlashTimer = 0;
     particles = [];
-    shockwaves = [];
-    beamTrails = [];
     lockFlashes = [];
     floatTexts = [];
     shakeTimer = 0;
@@ -1603,7 +1420,6 @@
     updateHUD();
     spawnPiece();
     drawPreviews();
-    spawnBgFirework(1, ['#22d3ee', '#c084fc']);
     lastTime = performance.now();
   }
 
@@ -1616,6 +1432,7 @@
       overlayScore.classList.add('hidden');
       startBtn.textContent = 'RESUME';
       overlay.classList.remove('hidden');
+      needsRender = true;
       updatePauseIcon();
     } else if (state === 'paused') {
       state = 'playing';
@@ -1634,7 +1451,6 @@
   }
 
   function resizeBoard() {
-    resizeBg();
     const stage = boardFrame.parentElement;
     const sideInfos = stage.querySelectorAll('.side-info');
     const sidesW = Array.from(sideInfos).reduce((sum, el) => sum + el.getBoundingClientRect().width, 0);
@@ -1647,7 +1463,7 @@
     const sizeByW = Math.floor(maxW / COLS);
     cellSize = Math.max(11, Math.min(sizeByH, sizeByW, 34));
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const cssW = COLS * cellSize;
     const cssH = ROWS * cellSize;
     boardCanvas.style.width = cssW + 'px';
@@ -1667,7 +1483,7 @@
     let entry = blockSpriteCache.get(k);
     if (entry) return entry;
 
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
     const margin = glow > 0 ? Math.ceil(glow * 1.1) : 2;
     const total = size + margin * 2;
     const sc = document.createElement('canvas');
@@ -1748,7 +1564,7 @@
     for (let r = minR; r <= maxR; r++) {
       for (let col = minC; col <= maxC; col++) {
         if (m[r][col]) {
-          drawBlock(c, ox + (col - minC) * size, oy + (r - minR) * size, size, COLORS[type], alpha, alpha >= 1 ? 6 : 0);
+          drawBlock(c, ox + (col - minC) * size, oy + (r - minR) * size, size, COLORS[type], alpha, 0);
         }
       }
     }
@@ -1805,18 +1621,6 @@
     ctx.lineWidth = 1;
     ctx.strokeRect(0.5, 0.5, W - 1, H - 1);
 
-    // Hard drop laser beams
-    for (const b of beamTrails) {
-      const grad = ctx.createLinearGradient(0, b.y1, 0, b.y2);
-      grad.addColorStop(0, 'transparent');
-      grad.addColorStop(0.65, b.color);
-      grad.addColorStop(1, '#ffffff');
-      ctx.globalAlpha = b.life * 0.55;
-      ctx.fillStyle = grad;
-      ctx.fillRect(b.x + 1, b.y1, b.w - 2, b.y2 - b.y1);
-    }
-    ctx.globalAlpha = 1;
-
     // Placed blocks
     for (let r = 0; r < ROWS; r++) {
       const isFlashing = clearFlashTimer > 0 && clearFlashRows.includes(r);
@@ -1829,12 +1633,10 @@
           ctx.fillStyle = clearFlashRows.length >= 4
             ? `hsl(${(c * 36 + p * 360) % 360}, 100%, 72%)`
             : '#ffffff';
-          ctx.shadowColor = ctx.fillStyle;
-          ctx.shadowBlur = 18;
           ctx.fillRect(c * cellSize + 1, r * cellSize + 1, cellSize - 2, cellSize - 2);
           ctx.restore();
         } else {
-          drawBlock(ctx, c * cellSize, r * cellSize, cellSize, COLORS[cell], 1, 5);
+          drawBlock(ctx, c * cellSize, r * cellSize, cellSize, COLORS[cell], 1, 0);
         }
       }
     }
@@ -1868,24 +1670,10 @@
           if (!m[r][c]) continue;
           const py = current.y + r;
           if (py >= 0) {
-            drawBlock(ctx, (current.x + c) * cellSize, py * cellSize, cellSize, col, 1, 12);
+            drawBlock(ctx, (current.x + c) * cellSize, py * cellSize, cellSize, col, 1, 6);
           }
         }
       }
-    }
-
-    // Shockwave rings
-    for (const sw of shockwaves) {
-      ctx.save();
-      ctx.globalAlpha = sw.life * 0.85;
-      ctx.strokeStyle = sw.color;
-      ctx.lineWidth = Math.max(1.5, 4 * sw.life);
-      ctx.shadowColor = sw.color;
-      ctx.shadowBlur = 12;
-      ctx.beginPath();
-      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
     }
 
     // Explosive particles
@@ -1914,8 +1702,6 @@
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillStyle = ft.color;
-      ctx.shadowColor = ft.color;
-      ctx.shadowBlur = 14;
       ctx.fillText(ft.text, ft.x, ft.y);
       ctx.restore();
     }
@@ -1942,18 +1728,6 @@
       if (p.life <= 0) particles.splice(i, 1);
     }
 
-    for (let i = shockwaves.length - 1; i >= 0; i--) {
-      const sw = shockwaves[i];
-      sw.life -= s * 3.1;
-      sw.r = sw.maxR * (1 - sw.life * 0.9);
-      if (sw.life <= 0) shockwaves.splice(i, 1);
-    }
-
-    for (let i = beamTrails.length - 1; i >= 0; i--) {
-      beamTrails[i].life -= s * 4.2;
-      if (beamTrails[i].life <= 0) beamTrails.splice(i, 1);
-    }
-
     for (let i = lockFlashes.length - 1; i >= 0; i--) {
       lockFlashes[i].life -= s * 5.2;
       if (lockFlashes[i].life <= 0) lockFlashes.splice(i, 1);
@@ -1971,8 +1745,6 @@
   function loop(now) {
     const dt = Math.min(50, Math.max(0, now - lastTime));
     lastTime = now;
-
-    renderBg(now, dt);
 
     if (state === 'playing') {
       updateFx(dt);
@@ -2024,7 +1796,10 @@
       }
     }
 
-    render();
+    if (state === 'playing' || needsRender) {
+      render();
+      needsRender = false;
+    }
     rafId = requestAnimationFrame(loop);
   }
 
