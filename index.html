@@ -963,8 +963,6 @@
   let particles = [];
   let lockFlashes = [];
   let floatTexts = [];
-  let shakeTimer = 0;
-  let shakeMag = 0;
   let toastTimer = null;
 
   let cellSize = 24;
@@ -987,10 +985,7 @@
     }
   }
 
-  function addShake(duration, mag) {
-    shakeTimer = Math.max(shakeTimer, duration);
-    shakeMag = Math.max(shakeMag, mag);
-  }
+
 
   function createEmptyBoard() {
     return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
@@ -1204,7 +1199,6 @@
 
     sfx.hardDrop();
     vibrate(20);
-    addShake(90, 2.5);
     lockCurrentPiece();
   }
 
@@ -1279,7 +1273,6 @@
       vibrate(full.length >= 4 ? [35, 30, 50] : 25);
 
       const isTetris = full.length >= 4;
-      addShake(isTetris ? 160 : 100, isTetris ? 5 : 3);
       boardFrame.classList.add(isTetris ? 'tetris-flash' : 'flash');
       setTimeout(() => {
         boardFrame.classList.remove('flash', 'tetris-flash');
@@ -1380,7 +1373,6 @@
     saveBestScore();
     updateHUD();
     sfx.gameOver();
-    addShake(140, 4);
     overlayTitle.textContent = 'GAME OVER';
     overlaySub.innerHTML = 'お疲れさまでした！<br>もう一回チャレンジしますか？';
     overlayScore.textContent = `SCORE: ${score.toLocaleString()} / BEST: ${bestScore.toLocaleString()}`;
@@ -1411,8 +1403,6 @@
     particles = [];
     lockFlashes = [];
     floatTexts = [];
-    shakeTimer = 0;
-    shakeMag = 0;
     state = 'playing';
     overlay.classList.add('hidden');
     overlayScore.classList.add('hidden');
@@ -1589,13 +1579,6 @@
     const H = ROWS * cellSize;
 
     ctx.save();
-    if (shakeTimer > 0) {
-      const k = Math.min(1, shakeTimer / 180);
-      const sx = (Math.random() - 0.5) * 2 * shakeMag * k;
-      const sy = (Math.random() - 0.5) * 2 * shakeMag * k;
-      ctx.translate(sx, sy);
-    }
-
     // Background
     ctx.fillStyle = '#040711';
     ctx.fillRect(0, 0, W, H);
@@ -1711,11 +1694,6 @@
 
   function updateFx(dt) {
     const s = dt / 1000;
-
-    if (shakeTimer > 0) {
-      shakeTimer = Math.max(0, shakeTimer - dt);
-      if (shakeTimer <= 0) shakeMag = 0;
-    }
 
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
