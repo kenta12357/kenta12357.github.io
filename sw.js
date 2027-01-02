@@ -1,4 +1,4 @@
-const CACHE_NAME = 'tetris-fx-pwa-v8';
+const CACHE_NAME = 'tetris-fx-pwa-v9';
 const ASSETS = [
   './',
   './index.html',

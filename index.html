@@ -290,6 +290,18 @@
     background: #040711;
   }
 
+  .version-badge {
+    position: fixed;
+    right: max(4px, env(safe-area-inset-right));
+    bottom: max(2px, env(safe-area-inset-bottom));
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    color: rgba(148, 163, 184, 0.55);
+    pointer-events: none;
+    z-index: 30;
+  }
+
   /* Overlay */
   .overlay {
     position: absolute;
@@ -718,6 +730,7 @@
   </section>
 </div>
 
+<div class="version-badge" id="versionBadge"></div>
 <script>
 (() => {
   'use strict';
@@ -803,6 +816,8 @@
     '0->3': [[0,0],[-1,0],[2,0],[-1,-2],[2,1]]
   };
 
+  const APP_VERSION = 'v9';
+
   // DOM
   const boardCanvas = document.getElementById('board');
   const ctx = boardCanvas.getContext('2d');
@@ -811,6 +826,7 @@
   const nextCanvas = document.getElementById('nextCanvas');
   const nctx = nextCanvas.getContext('2d');
   const boardFrame = document.getElementById('boardFrame');
+  document.getElementById('versionBadge').textContent = APP_VERSION;
 
   const scoreVal = document.getElementById('scoreVal');
   const bestVal = document.getElementById('bestVal');
@@ -1473,6 +1489,23 @@
 
     drawPreviews();
     render();
+    snapBoardToDevicePixels();
+  }
+
+  // The flex/grid layout can place the canvas at a fractional CSS-pixel
+  // offset. On iOS that makes the compositor resample the canvas layer
+  // whenever its contents change, so settled blocks appear to shift by a
+  // device pixel and back as the active piece moves. Snap the frame so the
+  // canvas origin lands on an exact device pixel.
+  function snapBoardToDevicePixels() {
+    boardFrame.style.transform = '';
+    const rect = boardCanvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    const dx = Math.round(rect.left * dpr) / dpr - rect.left;
+    const dy = Math.round(rect.top * dpr) / dpr - rect.top;
+    if (dx !== 0 || dy !== 0) {
+      boardFrame.style.transform = `translate(${dx}px, ${dy}px)`;
+    }
   }
 
   // Offscreen sprite cache (fast 60fps neon glow on iPhone Safari without per-block shadowBlur)
